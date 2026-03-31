@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AquaSense - Fish Pond Monitor</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+:root{
+  --bg:#0b0f1a;--bg2:#111827;--bg3:#1a2235;--card:#151e2e;
+  --border:rgba(255,255,255,0.08);--border2:rgba(255,255,255,0.14);
+  --text:#f0f4ff;--text2:#8b9cc8;--text3:#4a5578;
+  --blue:#3b82f6;--cyan:#06b6d4;--green:#10b981;
+  --amber:#f59e0b;--red:#ef4444;--purple:#8b5cf6;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+
+/* HEADER */
+.header{
+  background:var(--bg2);border-bottom:1px solid var(--border);
+  padding:14px 24px;display:flex;align-items:center;
+  justify-content:space-between;position:sticky;top:0;z-index:100;
+}
+.logo{display:flex;align-items:center;gap:12px}
+.logo-icon{
+  width:38px;height:38px;
+  background:linear-gradient(135deg,#3b82f6,#06b6d4);
+  border-radius:10px;display:flex;align-items:center;
+  justify-content:center;font-size:16px;font-weight:700;color:#fff;
+}
+.logo-name{font-size:15px;font-weight:600}
+.logo-sub{font-size:11px;color:var(--text3);margin-top:1px}
+.hdr-right{display:flex;align-items:center;gap:10px}
+.live-badge{
+  display:flex;align-items:center;gap:6px;
+  background:rgba(16,185,129,0.12);
+  border:1px solid rgba(16,185,129,0.25);
+  border-radius:20px;padding:5px 14px;
+  font-size:11px;color:var(--green);font-weight:500;
+}
+.offline-badge{
+  display:flex;align-items:center;gap:6px;
+  background:rgba(239,68,68,0.12);
+  border:1px solid rgba(239,68,68,0.25);
+  border-radius:20px;padding:5px 14px;
+  font-size:11px;color:var(--red);font-weight:500;
+}
+.pulse{width:6px;height:6px;border-radius:50%;background:var(--green);animation:pulse 1.4s infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.8)}}
+
+/* MAIN */
+.main{padding:20px 24px 40px;max-width:1400px;margin:0 auto}
+.pg-title{font-size:20px;font-weight:600;margin-bottom:3px}
+.pg-sub{font-size:12px;color:var(--text3);margin-bottom:18px}
+
+/* ALERT BANNER */
+.alert-banner{
+  padding:12px 18px;border-radius:10px;
+  margin-bottom:16px;font-size:13px;font-weight:500;
+  display:none;align-items:center;gap:10px;
+}
+.ab-good{background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.25);color:#6ee7b7}
+.ab-warn{background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.25);color:#fcd34d}
+.ab-bad {background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.25); color:#fca5a5}
+.ab-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+
+/* SENSOR CARDS */
+.sensor-grid{
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  gap:12px;margin-bottom:18px;
+}
+.scard{
+  background:var(--card);border:1px solid var(--border);
+  border-radius:14px;padding:16px;
+  position:relative;overflow:hidden;
+  transition:border-color .2s, transform .1s;cursor:default;
+}
+.scard:hover{border-color:var(--border2);transform:translateY(-1px)}
+.scard-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.scard-icon{
+  width:32px;height:32px;border-radius:8px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:11px;font-weight:700;
+}
+.scard-badge{
+  font-size:9px;font-weight:600;padding:3px 8px;
+  border-radius:10px;text-transform:uppercase;letter-spacing:.04em;
+}
+.bg-good  {background:rgba(16,185,129,0.15);color:#10b981}
+.bg-warn  {background:rgba(245,158,11,0.15);color:#f59e0b}
+.bg-danger{background:rgba(239,68,68,0.15); color:#ef4444}
+.scard-label{font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;font-weight:500;margin-bottom:6px}
+.scard-val{font-size:30px;font-weight:600;color:var(--text);line-height:1}
+.scard-unit{font-size:12px;color:var(--text3);margin-left:2px}
+.scard-range{font-size:10px;color:var(--text3);margin-top:8px}
+.sparkline{display:flex;align-items:flex-end;gap:2px;height:24px;margin-top:8px}
+.spark-bar{flex:1;border-radius:2px;min-height:3px;transition:height .4s}
+
+/* CHARTS ROW */
+.charts-row{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin-bottom:18px}
+.chart-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px}
+.cc-title{font-size:13px;font-weight:600;margin-bottom:3px}
+.cc-sub{font-size:11px;color:var(--text3);margin-bottom:12px}
+.tabs{display:flex;gap:4px;margin-bottom:12px;flex-wrap:wrap}
+.tab{
+  padding:4px 10px;border-radius:6px;font-size:11px;cursor:pointer;
+  border:1px solid var(--border);color:var(--text3);
+  background:transparent;font-family:inherit;transition:all .15s;
+}
+.tab:hover{color:var(--text);border-color:var(--border2)}
+.tab.active{background:rgba(59,130,246,0.15);color:var(--blue);border-color:rgba(59,130,246,0.3)}
+
+/* BOTTOM */
+.bottom-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.bcard{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px}
+.param-row{display:flex;align-items:center;padding:8px 0;border-bottom:1px solid var(--border)}
+.param-row:last-child{border-bottom:none}
+.param-name{font-size:12px;color:var(--text2);width:110px;flex-shrink:0}
+.param-bar-wrap{flex:1;height:4px;background:var(--bg3);border-radius:2px;overflow:hidden;margin:0 10px}
+.param-bar{height:4px;border-radius:2px;transition:width .6s;min-width:3px}
+.param-status{font-size:11px;font-weight:500;min-width:60px;text-align:right}
+.log-item{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)}
+.log-item:last-child{border-bottom:none}
+.log-dot{width:7px;height:7px;border-radius:50%;margin-top:4px;flex-shrink:0}
+.log-msg{font-size:12px;color:var(--text)}
+.log-time{font-size:10px;color:var(--text3);margin-top:2px}
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+.stat-box{background:var(--bg3);border-radius:8px;padding:10px}
+.stat-label{font-size:10px;color:var(--text3);margin-bottom:4px}
+.stat-val{font-size:16px;font-weight:600}
+
+/* RESPONSIVE */
+@media(max-width:1000px){
+  .sensor-grid{grid-template-columns:repeat(3,1fr)}
+  .charts-row{grid-template-columns:1fr}
+  .bottom-row{grid-template-columns:1fr}
+}
+@media(max-width:600px){
+  .sensor-grid{grid-template-columns:repeat(2,1fr)}
+  .main{padding:12px}
+}
+@media(max-width:380px){
+  .sensor-grid{grid-template-columns:1fr}
+}
+
+/* LOADING SPINNER */
+.spinner{
+  width:32px;height:32px;
+  border:3px solid var(--border);border-top-color:var(--blue);
+  border-radius:50%;animation:spin .8s linear infinite;
+  margin:0 auto 10px;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">
+    <div class="logo-icon">A</div>
+    <div>
+      <div class="logo-name">AquaSense Monitor</div>
+      <div class="logo-sub">IoT Fish Pond Water Quality — Powered by Supabase</div>
+    </div>
+  </div>
+  <div class="hdr-right">
+    <div id="connBadge" class="offline-badge">
+      <div style="width:6px;height:6px;border-radius:50%;background:#ef4444"></div>
+      Connecting...
+    </div>
+  </div>
+</div>
+
+<div class="main">
+  <div class="pg-title">Live Dashboard</div>
+  <div class="pg-sub" id="lastUpdate">Waiting for first sensor reading...</div>
+
+  <!-- ALERT BANNER -->
+  <div class="alert-banner ab-good" id="alertBanner">
+    <div class="ab-dot" style="background:#10b981"></div>
+    All parameters normal — Fish pond is healthy
+  </div>
+
+  <!-- SENSOR CARDS -->
+  <div class="sensor-grid">
+    <div class="scard" style="border-top:2px solid #3b82f6">
+      <div class="scard-top">
+        <div class="scard-icon" style="background:rgba(59,130,246,0.15);color:#3b82f6">T°</div>
+        <div class="scard-badge bg-good" id="badge-temp">--</div>
+      </div>
+      <div class="scard-label">Temperature</div>
+      <div><span class="scard-val" id="val-temp">--</span><span class="scard-unit">°C</span></div>
+      <div class="sparkline" id="spark-temp"></div>
+      <div class="scard-range">Safe: 20 – 32°C</div>
+    </div>
+
+    <div class="scard" style="border-top:2px solid #10b981">
+      <div class="scard-top">
+        <div class="scard-icon" style="background:rgba(16,185,129,0.15);color:#10b981">pH</div>
+        <div class="scard-badge bg-good" id="badge-ph">--</div>
+      </div>
+      <div class="scard-label">pH Level</div>
+      <div><span class="scard-val" id="val-ph">--</span></div>
+      <div class="sparkline" id="spark-ph"></div>
+      <div class="scard-range">Safe: 6.5 – 8.5</div>
+    </div>
+
+    <div class="scard" style="border-top:2px solid #f59e0b">
+      <div class="scard-top">
+        <div class="scard-icon" style="background:rgba(245,158,11,0.15);color:#f59e0b">TDS</div>
+        <div class="scard-badge bg-good" id="badge-tds">--</div>
+      </div>
+      <div class="scard-label">TDS Level</div>
+      <div><span class="scard-val" id="val-tds">--</span><span class="scard-unit">ppm</span></div>
+      <div class="sparkline" id="spark-tds"></div>
+      <div class="scard-range">Safe: below 500 ppm</div>
+    </div>
+
+    <div class="scard" style="border-top:2px solid #8b5cf6">
+      <div class="scard-top">
+        <div class="scard-icon" style="background:rgba(139,92,246,0.15);color:#8b5cf6">Tu</div>
+        <div class="scard-badge bg-good" id="badge-turb">--</div>
+      </div>
+      <div class="scard-label">Turbidity</div>
+      <div><span class="scard-val" id="val-turb">--</span><span class="scard-unit">NTU</span></div>
+      <div class="sparkline" id="spark-turb"></div>
+      <div class="scard-range">Safe: below 5 NTU</div>
+    </div>
+
+    <div class="scard" style="border-top:2px solid #06b6d4">
+      <div class="scard-top">
+        <div class="scard-icon" style="background:rgba(6,182,212,0.15);color:#06b6d4">O2</div>
+        <div class="scard-badge bg-good" id="badge-do">--</div>
+      </div>
+      <div class="scard-label">Dissolved O2</div>
+      <div><span class="scard-val" id="val-do">--</span><span class="scard-unit">mg/L</span></div>
+      <div class="sparkline" id="spark-do"></div>
+      <div class="scard-range">Safe: 5 – 8 mg/L</div>
+    </div>
+  </div>
+
+  <!-- CHARTS ROW -->
+  <div class="charts-row">
+    <div class="chart-card">
+      <div class="cc-title">Sensor Trends</div>
+      <div class="cc-sub">Last 10 readings — updates every 10 seconds</div>
+      <div class="tabs">
+        <button class="tab active" onclick="switchTab(this,'temp')">Temperature</button>
+        <button class="tab" onclick="switchTab(this,'ph')">pH</button>
+        <button class="tab" onclick="switchTab(this,'tds')">TDS</button>
+        <button class="tab" onclick="switchTab(this,'turb')">Turbidity</button>
+        <button class="tab" onclick="switchTab(this,'do')">DO</button>
+      </div>
+      <div style="position:relative;width:100%;height:200px">
+        <canvas id="lineChart"></canvas>
+      </div>
+    </div>
+
+    <div class="chart-card">
+      <div class="cc-title">Water Quality Score</div>
+      <div class="cc-sub">Health index per parameter (hover to see)</div>
+      <div style="position:relative;width:100%;height:200px">
+        <canvas id="donutChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM ROW -->
+  <div class="bottom-row">
+
+    <div class="bcard">
+      <div class="cc-title" style="margin-bottom:12px">Parameter Health</div>
+      <div class="param-row">
+        <div class="param-name">Temperature</div>
+        <div class="param-bar-wrap"><div class="param-bar" id="bar-temp" style="width:0%;background:#3b82f6"></div></div>
+        <div class="param-status" id="pstatus-temp">--</div>
+      </div>
+      <div class="param-row">
+        <div class="param-name">pH Level</div>
+        <div class="param-bar-wrap"><div class="param-bar" id="bar-ph" style="width:0%;background:#10b981"></div></div>
+        <div class="param-status" id="pstatus-ph">--</div>
+      </div>
+      <div class="param-row">
+        <div class="param-name">TDS</div>
+        <div class="param-bar-wrap"><div class="param-bar" id="bar-tds" style="width:0%;background:#f59e0b"></div></div>
+        <div class="param-status" id="pstatus-tds">--</div>
+      </div>
+      <div class="param-row">
+        <div class="param-name">Turbidity</div>
+        <div class="param-bar-wrap"><div class="param-bar" id="bar-turb" style="width:0%;background:#8b5cf6"></div></div>
+        <div class="param-status" id="pstatus-turb">--</div>
+      </div>
+      <div class="param-row">
+        <div class="param-name">Dissolved O2</div>
+        <div class="param-bar-wrap"><div class="param-bar" id="bar-do" style="width:0%;background:#06b6d4"></div></div>
+        <div class="param-status" id="pstatus-do">--</div>
+      </div>
+    </div>
+
+    <div class="bcard">
+      <div class="cc-title" style="margin-bottom:12px">Alert Log</div>
+      <div id="alertLog">
+        <div class="log-item">
+          <div class="log-dot" style="background:#4a5578"></div>
+          <div>
+            <div class="log-msg">Waiting for sensor data...</div>
+            <div class="log-time">--</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="bcard">
+      <div class="cc-title">System Info</div>
+      <div class="cc-sub" style="font-size:11px;color:var(--text3);margin-bottom:10px">
+        ATmega2560 + ESP32 + Supabase
+      </div>
+      <div class="stat-grid">
+        <div class="stat-box">
+          <div class="stat-label">Total Readings</div>
+          <div class="stat-val" id="totalReadings" style="color:#3b82f6">--</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Sensors Active</div>
+          <div class="stat-val" style="color:#10b981">5 / 5</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Update Every</div>
+          <div class="stat-val" style="color:#f59e0b">10 sec</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Cloud Status</div>
+          <div class="stat-val" id="cloudStatus" style="color:#ef4444">--</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ============================================================
+//   SUPABASE CONFIG — Replace with YOUR project values
+//   Get from: Supabase Dashboard -> Settings -> API
+// ============================================================
+const SUPABASE_URL    = 'https://kptlshsebmttyhheesib.supabase.co';
+const SUPABASE_ANON   ='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtwdGxzaHNlYm10dHloaGVlc2liIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ5NTcyNTYsImV4cCI6MjA5MDUzMzI1Nn0.x_edK2j6tSMURJmpCQentWIvQ8A4aYKRZiGOjEKwXwE';           
+
+const { createClient } = supabase;
+const sb = createClient(SUPABASE_URL, SUPABASE_ANON);
+
+// ============================================================
+//   HISTORY BUFFERS
+// ============================================================
+const MAX_PTS = 10;
+const hist = { temp:[], ph:[], tds:[], turb:[], do:[], labels:[] };
+let lineChart = null;
+let donutChart = null;
+let currentTab = 'temp';
+let alertLog = [];
+let totalReadings = 0;
+
+const colors = {
+  temp:'#3b82f6', ph:'#10b981', tds:'#f59e0b', turb:'#8b5cf6', do:'#06b6d4'
+};
+
+// ============================================================
+//   GET STATUS + CSS CLASS
+// ============================================================
+function getStatus(type, v) {
+  if (type === 'temp') return v>=20&&v<=32 ? ['NORMAL','good'] : v>32 ? ['HOT','danger'] : ['COLD','warn'];
+  if (type === 'ph')   return v>=6.5&&v<=8.5 ? ['OPTIMAL','good'] : v<6.5 ? ['ACIDIC','warn'] : ['ALKALINE','warn'];
+  if (type === 'tds')  return v<300?['EXCELLENT','good']:v<500?['GOOD','good']:v<900?['POOR','warn']:['DANGER','danger'];
+  if (type === 'turb') return v<5?['CLEAR','good']:v<50?['CLOUDY','warn']:['DIRTY','danger'];
+  if (type === 'do')   return v>=6?['EXCELLENT','good']:v>=4?['OK','warn']:v>=2?['LOW','danger']:['CRITICAL','danger'];
+  return ['--','good'];
+}
+
+function getScore(type, v) {
+  if (type === 'temp') return v>=20&&v<=32?95:v>32&&v<=38?55:25;
+  if (type === 'ph')   return v>=6.5&&v<=8.5?95:v>=5&&v<=9.5?55:25;
+  if (type === 'tds')  return v<300?95:v<500?78:v<900?45:20;
+  if (type === 'turb') return v<5?95:v<20?70:v<50?45:20;
+  if (type === 'do')   return v>=6?95:v>=4?65:v>=2?35:10;
+  return 50;
+}
+
+// ============================================================
+//   SPARKLINE
+// ============================================================
+function drawSpark(id, data, color) {
+  const el = document.getElementById(id);
+  if (!el || !data.length) return;
+  el.innerHTML = '';
+  const max = Math.max(...data), min = Math.min(...data), rng = max-min||1;
+  data.forEach(v => {
+    const b = document.createElement('div');
+    b.className = 'spark-bar';
+    b.style.cssText = `height:${20+((v-min)/rng)*80}%;background:${color};opacity:.75;flex:1`;
+    el.appendChild(b);
+  });
+}
+
+// ============================================================
+//   LINE CHART
+// ============================================================
+function buildLine(key) {
+  const ctx = document.getElementById('lineChart').getContext('2d');
+  if (lineChart) lineChart.destroy();
+  const labels = {temp:'Temperature (°C)',ph:'pH',tds:'TDS (ppm)',turb:'Turbidity (NTU)',do:'DO (mg/L)'};
+  lineChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: hist.labels,
+      datasets: [{
+        label: labels[key], data: hist[key],
+        borderColor: colors[key],
+        backgroundColor: colors[key]+'20',
+        borderWidth: 2, pointRadius: 4,
+        pointBackgroundColor: colors[key],
+        pointBorderColor: '#0b0f1a', pointBorderWidth: 2,
+        tension: 0.4, fill: true
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks:{color:'#4a5578',font:{size:10},maxRotation:0}, grid:{color:'rgba(255,255,255,0.04)'}, border:{color:'rgba(255,255,255,0.07)'} },
+        y: { ticks:{color:'#4a5578',font:{size:10}},               grid:{color:'rgba(255,255,255,0.04)'}, border:{color:'rgba(255,255,255,0.07)'} }
+      }
+    }
+  });
+}
+
+// ============================================================
+//   DONUT CHART
+// ============================================================
+function buildDonut(scores) {
+  const ctx = document.getElementById('donutChart').getContext('2d');
+  if (donutChart) donutChart.destroy();
+  donutChart = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: ['Temperature','pH','TDS','Turbidity','Dissolved O2'],
+      datasets: [{
+        data: scores,
+        backgroundColor: ['#3b82f6','#10b981','#f59e0b','#8b5cf6','#06b6d4'],
+        borderColor: '#151e2e', borderWidth: 3
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, cutout: '68%',
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: c => ` ${c.label}: ${c.parsed}% health` } }
+      }
+    }
+  });
+}
+
+// ============================================================
+//   ADD ALERT LOG ENTRY
+// ============================================================
+function addLog(msg, color) {
+  const time = new Date().toLocaleTimeString();
+  alertLog.unshift({ msg, color, time });
+  if (alertLog.length > 6) alertLog.pop();
+  document.getElementById('alertLog').innerHTML = alertLog.map(a =>
+    `<div class="log-item">
+      <div class="log-dot" style="background:${a.color}"></div>
+      <div>
+        <div class="log-msg">${a.msg}</div>
+        <div class="log-time">${a.time}</div>
+      </div>
+    </div>`
+  ).join('');
+}
+
+// ============================================================
+//   UPDATE ALL UI WITH NEW DATA ROW
+// ============================================================
+function updateUI(row) {
+  const temp = parseFloat(row.temperature)  || 0;
+  const ph   = parseFloat(row.ph)           || 0;
+  const tds  = parseFloat(row.tds)          || 0;
+  const turb = parseFloat(row.turbidity)    || 0;
+  const doV  = parseFloat(row.dissolved_o2) || 0;
+  const alert= row.alert || 'ALL NORMAL';
+  totalReadings = row.reading_count || totalReadings + 1;
+
+  // Sensor card values
+  document.getElementById('val-temp').textContent = temp.toFixed(1);
+  document.getElementById('val-ph').textContent   = ph.toFixed(2);
+  document.getElementById('val-tds').textContent  = Math.round(tds);
+  document.getElementById('val-turb').textContent = turb.toFixed(1);
+  document.getElementById('val-do').textContent   = doV.toFixed(2);
+  document.getElementById('totalReadings').textContent = totalReadings;
+
+  // Sensor badges
+  const vals = { temp, ph, tds, turb, do: doV };
+  Object.keys(vals).forEach(type => {
+    const [label, cls] = getStatus(type, vals[type]);
+    const el = document.getElementById('badge-' + type);
+    if (el) { el.textContent = label; el.className = 'scard-badge bg-' + cls; }
+  });
+
+  // History push
+  const timeLabel = new Date().toLocaleTimeString('en',{hour:'2-digit',minute:'2-digit'});
+  hist.labels.push(timeLabel);
+  hist.temp.push(temp); hist.ph.push(ph); hist.tds.push(tds);
+  hist.turb.push(turb); hist.do.push(doV);
+  Object.keys(hist).forEach(k => { if (hist[k].length > MAX_PTS) hist[k].shift(); });
+
+  // Sparklines
+  drawSpark('spark-temp', [...hist.temp], colors.temp);
+  drawSpark('spark-ph',   [...hist.ph],   colors.ph);
+  drawSpark('spark-tds',  [...hist.tds],  colors.tds);
+  drawSpark('spark-turb', [...hist.turb], colors.turb);
+  drawSpark('spark-do',   [...hist.do],   colors.do);
+
+  // Charts
+  buildLine(currentTab);
+  buildDonut([
+    getScore('temp',temp), getScore('ph',ph),
+    getScore('tds',tds),   getScore('turb',turb),
+    getScore('do',doV)
+  ]);
+
+  // Health bars
+  const barDef = [
+    ['temp',temp,'#3b82f6'],['ph',ph,'#10b981'],
+    ['tds',tds,'#f59e0b'],  ['turb',turb,'#8b5cf6'],
+    ['do',doV,'#06b6d4']
+  ];
+  barDef.forEach(([type, val, color]) => {
+    const score = getScore(type, val);
+    const [label, cls] = getStatus(type, val);
+    const barEl = document.getElementById('bar-' + type);
+    const stEl  = document.getElementById('pstatus-' + type);
+    if (barEl) barEl.style.width = score + '%';
+    if (stEl) {
+      stEl.textContent = label;
+      stEl.style.color = cls==='good'?'#10b981':cls==='warn'?'#f59e0b':'#ef4444';
+    }
+  });
+
+  // Alert banner
+  const banner = document.getElementById('alertBanner');
+  banner.style.display = 'flex';
+  if (alert === 'ALL NORMAL') {
+    banner.className = 'alert-banner ab-good';
+    banner.innerHTML = '<div class="ab-dot" style="background:#10b981"></div>All parameters normal — Fish pond is healthy';
+    addLog('All parameters normal', '#10b981');
+  } else {
+    banner.className = 'alert-banner ab-bad';
+    banner.innerHTML = `<div class="ab-dot" style="background:#ef4444"></div>WARNING: ${alert} — Check your pond immediately!`;
+    addLog('ALERT: ' + alert, '#ef4444');
+  }
+
+  // Last update
+  document.getElementById('lastUpdate').textContent =
+    'Last updated: ' + new Date().toLocaleString() + '  |  Reading #' + totalReadings;
+
+  // Connection badge
+  document.getElementById('connBadge').className = 'live-badge';
+  document.getElementById('connBadge').innerHTML = '<div class="pulse"></div>Live';
+  document.getElementById('cloudStatus').textContent = 'Online';
+  document.getElementById('cloudStatus').style.color = '#10b981';
+}
+
+// ============================================================
+//   FETCH LATEST DATA FROM SUPABASE
+// ============================================================
+async function fetchLatest() {
+  const { data, error } = await sb
+    .from('latest_reading')
+    .select('*')
+    .eq('id', 1)
+    .single();
+
+  if (error) {
+    console.error('Supabase fetch error:', error.message);
+    document.getElementById('connBadge').className = 'offline-badge';
+    document.getElementById('connBadge').innerHTML =
+      '<div style="width:6px;height:6px;border-radius:50%;background:#ef4444"></div>Offline';
+    document.getElementById('cloudStatus').textContent = 'Error';
+    document.getElementById('cloudStatus').style.color = '#ef4444';
+    return;
+  }
+
+  if (data) updateUI(data);
+}
+
+// ============================================================
+//   SUPABASE REALTIME SUBSCRIPTION
+// ============================================================
+function startRealtime() {
+  sb.channel('latest_reading_changes')
+    .on('postgres_changes',
+      { event: 'UPDATE', schema: 'public', table: 'latest_reading' },
+      payload => {
+        console.log('Realtime update received!', payload.new);
+        updateUI(payload.new);
+      }
+    )
+    .subscribe(status => {
+      console.log('Realtime status:', status);
+    });
+}
+
+// ============================================================
+//   TAB SWITCH
+// ============================================================
+function switchTab(el, key) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  currentTab = key;
+  buildLine(key);
+}
+
+// ============================================================
+//   INIT
+// ============================================================
+window.onload = () => {
+  buildLine('temp');
+  buildDonut([50,50,50,50,50]);
+  fetchLatest();
+  startRealtime();
+  // Also poll every 15 seconds as backup
+  setInterval(fetchLatest, 15000);
+};
+</script>
+</body>
+</html>
