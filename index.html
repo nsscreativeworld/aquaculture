@@ -485,28 +485,65 @@ function addLog(msg, color) {
 //   UPDATE ALL UI WITH NEW DATA ROW
 // ============================================================
 function updateUI(row) {
-  const temp = parseFloat(row.temperature)  || 0;
-  const ph   = parseFloat(row.ph)           || 0;
-  const tds  = parseFloat(row.tds)          || 0;
-  const turb = parseFloat(row.turbidity)    || 0;
-  const doV  = parseFloat(row.dissolved_o2) || 0;
-  const alert= row.alert || 'ALL NORMAL';
+  const temp    = parseFloat(row.temperature)  || 0;
+  const ph      = parseFloat(row.ph)           || 0;
+  const tdsRaw  = parseFloat(row.tds);          // may be -1
+  const turbRaw = parseFloat(row.turbidity);    // may be -1
+  const doV     = parseFloat(row.dissolved_o2) || 0;
+  const alert   = row.alert || 'ALL NORMAL';
   totalReadings = row.reading_count || totalReadings + 1;
 
-  // Sensor card values
+  // ----- AIR DETECTION HELPERS -----
+  const TDS_IN_AIR  = (tdsRaw  === -1);
+  const TURB_IN_AIR = (turbRaw === -1);
+  const tds  = TDS_IN_AIR  ? 0 : (tdsRaw  || 0);
+  const turb = TURB_IN_AIR ? 0 : (turbRaw || 0);
+
+  // Sensor card values — show "In Air" text when sensor not submerged
   document.getElementById('val-temp').textContent = temp.toFixed(1);
   document.getElementById('val-ph').textContent   = ph.toFixed(2);
-  document.getElementById('val-tds').textContent  = Math.round(tds);
-  document.getElementById('val-turb').textContent = turb.toFixed(1);
   document.getElementById('val-do').textContent   = doV.toFixed(2);
   document.getElementById('totalReadings').textContent = totalReadings;
+
+  // TDS card — in air handling
+  const tdsValEl  = document.getElementById('val-tds');
+  const tdsUnitEl = tdsValEl ? tdsValEl.nextElementSibling : null;
+  if (TDS_IN_AIR) {
+    tdsValEl.textContent = '✈ Air';
+    tdsValEl.style.fontSize = '18px';
+    tdsValEl.style.color = '#f59e0b';
+    if (tdsUnitEl) tdsUnitEl.textContent = '';
+  } else {
+    tdsValEl.textContent = Math.round(tds);
+    tdsValEl.style.fontSize = '';
+    tdsValEl.style.color = '';
+    if (tdsUnitEl) tdsUnitEl.textContent = 'ppm';
+  }
+
+  // Turbidity card — in air handling
+  const turbValEl  = document.getElementById('val-turb');
+  const turbUnitEl = turbValEl ? turbValEl.nextElementSibling : null;
+  if (TURB_IN_AIR) {
+    turbValEl.textContent = '✈ Air';
+    turbValEl.style.fontSize = '18px';
+    turbValEl.style.color = '#f59e0b';
+    if (turbUnitEl) turbUnitEl.textContent = '';
+  } else {
+    turbValEl.textContent = turb.toFixed(1);
+    turbValEl.style.fontSize = '';
+    turbValEl.style.color = '';
+    if (turbUnitEl) turbUnitEl.textContent = 'NTU';
+  }
 
   // Sensor badges
   const vals = { temp, ph, tds, turb, do: doV };
   Object.keys(vals).forEach(type => {
-    const [label, cls] = getStatus(type, vals[type]);
     const el = document.getElementById('badge-' + type);
-    if (el) { el.textContent = label; el.className = 'scard-badge bg-' + cls; }
+    if (!el) return;
+    if (type === 'tds'  && TDS_IN_AIR)  { el.textContent = 'IN AIR'; el.className = 'scard-badge bg-warn'; return; }
+    if (type === 'turb' && TURB_IN_AIR) { el.textContent = 'IN AIR'; el.className = 'scard-badge bg-warn'; return; }
+    const [label, cls] = getStatus(type, vals[type]);
+    el.textContent = label; el.className = 'scard-badge bg-' + cls;
   });
 
   // History push
@@ -538,10 +575,16 @@ function updateUI(row) {
     ['do',doV,'#06b6d4']
   ];
   barDef.forEach(([type, val, color]) => {
-    const score = getScore(type, val);
-    const [label, cls] = getStatus(type, val);
+    const inAir = (type === 'tds' && TDS_IN_AIR) || (type === 'turb' && TURB_IN_AIR);
     const barEl = document.getElementById('bar-' + type);
     const stEl  = document.getElementById('pstatus-' + type);
+    if (inAir) {
+      if (barEl) { barEl.style.width = '0%'; }
+      if (stEl) { stEl.textContent = 'IN AIR'; stEl.style.color = '#f59e0b'; }
+      return;
+    }
+    const score = getScore(type, val);
+    const [label, cls] = getStatus(type, val);
     if (barEl) barEl.style.width = score + '%';
     if (stEl) {
       stEl.textContent = label;
@@ -552,10 +595,15 @@ function updateUI(row) {
   // Alert banner
   const banner = document.getElementById('alertBanner');
   banner.style.display = 'flex';
+  const isAirAlert = alert === 'TDS SENSOR IN AIR' || alert === 'TURBIDITY SENSOR IN AIR';
   if (alert === 'ALL NORMAL') {
     banner.className = 'alert-banner ab-good';
     banner.innerHTML = '<div class="ab-dot" style="background:#10b981"></div>All parameters normal — Fish pond is healthy';
     addLog('All parameters normal', '#10b981');
+  } else if (isAirAlert) {
+    banner.className = 'alert-banner ab-warn';
+    banner.innerHTML = `<div class="ab-dot" style="background:#f59e0b"></div>⚠️ ${alert} — Please submerge the sensor in water`;
+    addLog('WARNING: ' + alert, '#f59e0b');
   } else {
     banner.className = 'alert-banner ab-bad';
     banner.innerHTML = `<div class="ab-dot" style="background:#ef4444"></div>WARNING: ${alert} — Check your pond immediately!`;
